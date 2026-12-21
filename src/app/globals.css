@@ -2,20 +2,12 @@
 
 :root {
   --pln-teal: #007a8c;
-  --pln-teal-dark: #005a67;
-  --pln-orange: #f37021;
-  --pln-red: #e05206;
-  --pln-blue: #0070ba;
-  --pln-blue-hover: #005a96;
-  --pln-yellow: #ffde00;
-  --bg-page: #f4f6f8;
+  --pln-teal-dark: #00606f;
+  --bg-page: #fafafa;
   --card-bg: #ffffff;
-  --border-color: #e2e8f0;
-  --text-main: #1e293b;
-  --text-muted: #64748b;
-  --success: #16a34a;
-  --warning: #d97706;
-  --danger: #dc2626;
+  --border-color: #e5e5e5;
+  --text-main: #171717;
+  --text-muted: #737373;
 }
 
 * {
@@ -23,48 +15,35 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
   background-color: var(--bg-page);
   color: var(--text-main);
   margin: 0;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-}
-
-.pln-header {
-  background-color: var(--pln-teal);
-  color: #ffffff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  -webkit-font-smoothing: antialiased;
 }
 
 .pln-logo-img {
-  height: 44px;
+  height: 30px;
   width: auto;
   object-fit: contain;
   display: block;
 }
 
-.pln-accent-bar {
-  height: 4px;
-  background: linear-gradient(90deg, var(--pln-red), var(--pln-orange));
-  width: 100%;
-}
-
 .pln-card {
   background: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
-  padding: 20px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  border-radius: 10px;
 }
 
 .pln-input {
   width: 100%;
-  padding: 8px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 0.875rem;
+  padding: 7px 11px;
+  border: 1px solid #d4d4d4;
+  border-radius: 7px;
+  font-size: 0.8125rem;
   background: #ffffff;
   color: var(--text-main);
   transition: border-color 0.15s, box-shadow 0.15s;
@@ -73,17 +52,17 @@ body {
 .pln-input:focus {
   outline: none;
   border-color: var(--pln-teal);
-  box-shadow: 0 0 0 3px rgba(0, 122, 140, 0.15);
+  box-shadow: 0 0 0 2px rgba(0, 122, 140, 0.12);
 }
 
 .console-log {
-  background: #0f172a;
-  color: #e2e8f0;
+  background: #171717;
+  color: #e5e5e5;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.78rem;
-  padding: 12px;
+  font-size: 0.75rem;
+  padding: 12px 14px;
   border-radius: 8px;
-  max-height: 280px;
+  max-height: 260px;
   overflow-y: auto;
-  line-height: 1.5;
+  line-height: 1.6;
 }

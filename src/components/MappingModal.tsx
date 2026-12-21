@@ -114,26 +114,26 @@ export default function MappingModal({
   const totalPages = customer.page_count || 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl border border-slate-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4">
+      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-xl border border-neutral-200">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h3 className="text-base font-bold text-[var(--pln-teal-dark)]">
-              Review &amp; Pemetaan Halaman: {customer.customer_name}
+            <h3 className="text-sm font-semibold text-neutral-900">
+              Review Halaman: {customer.customer_name}
             </h3>
             <button
               type="button"
               onClick={handleRenamePrompt}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+              className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
             >
-              Rename Manual
+              Ubah Nama
             </button>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-2xl leading-none text-slate-400 hover:text-slate-700 cursor-pointer"
+            className="text-xl leading-none text-neutral-400 hover:text-neutral-700 cursor-pointer"
           >
             &times;
           </button>
@@ -284,11 +284,11 @@ export default function MappingModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-200 bg-neutral-50 px-5 py-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+            className="rounded-lg border border-neutral-300 bg-white px-4 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 cursor-pointer"
           >
             Tutup
           </button>
@@ -297,7 +297,7 @@ export default function MappingModal({
             onClick={() =>
               onSaveMapping(buildPageMapObject(), idpelInput.trim(), idpelStatus)
             }
-            className="rounded-lg bg-[var(--pln-teal)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--pln-teal-dark)] cursor-pointer"
+            className="rounded-lg border border-neutral-300 bg-white px-4 py-1.5 text-xs font-medium text-neutral-900 hover:bg-neutral-100 cursor-pointer"
           >
             Simpan Mapping
           </button>
@@ -306,7 +306,7 @@ export default function MappingModal({
             onClick={() =>
               onSplitCustomer(buildPageMapObject(), idpelInput.trim(), idpelStatus)
             }
-            className="rounded-lg bg-[var(--pln-blue)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--pln-blue-hover)] cursor-pointer"
+            className="rounded-lg bg-[var(--pln-teal)] px-4 py-1.5 text-xs font-medium text-white hover:bg-[var(--pln-teal-dark)] cursor-pointer"
           >
             Split Pelanggan Ini
           </button>

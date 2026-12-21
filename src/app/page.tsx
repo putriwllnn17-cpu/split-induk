@@ -272,7 +272,7 @@ export default function HomePage() {
     <>
       <HeaderBar />
 
-      <main className="mx-auto w-full max-w-[1380px] flex-1 px-6 py-5 space-y-5">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 space-y-5">
         <WorkspaceTab
           customers={customers}
           setCustomers={setCustomers}
