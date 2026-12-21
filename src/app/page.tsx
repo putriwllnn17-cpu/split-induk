@@ -69,6 +69,7 @@ export default function HomePage() {
           i === idx
             ? {
                 ...c,
+                customer_name: result.customer_name || c.customer_name,
                 classification: result,
                 pageMap: result.page_map,
                 idpel: result.idpel || c.idpel,
@@ -161,6 +162,7 @@ export default function HomePage() {
         const result = await classifyPdfFile(c.file, c.customer_name);
         updated[i] = {
           ...c,
+          customer_name: result.customer_name || c.customer_name,
           classification: result,
           pageMap: result.page_map,
           idpel: result.idpel || c.idpel,

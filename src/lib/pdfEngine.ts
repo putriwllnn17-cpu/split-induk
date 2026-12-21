@@ -7,7 +7,7 @@ import {
   NamingOptionsPayload,
   SplitBlobOutput,
 } from "@/types/ail";
-import { classifyAllPages } from "@/lib/ailClassifier";
+import { classifyAllPages, classifyPageText } from "@/lib/ailClassifier";
 import { buildLocalPreviewName } from "@/lib/ailHelpers";
 
 let pdfJsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
@@ -57,6 +57,85 @@ export async function renderPdfPageToDataUrl(
   return canvas.toDataURL("image/png");
 }
 
+/**
+ * Render seluruh thumbnail halaman dalam satu sesi PDFDocument (jauh lebih cepat).
+ */
+export async function renderAllPdfThumbnails(
+  file: File,
+  scale = 0.55,
+  onPageRendered?: (page: number, dataUrl: string) => void,
+  isCancelled?: () => boolean
+): Promise<void> {
+  const pdfjs = await getPdfJs();
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const pdf = await pdfjs.getDocument({ data: buf }).promise;
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    if (isCancelled?.()) break;
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+      onPageRendered?.(p, canvas.toDataURL("image/png"));
+    }
+  }
+}
+
+/**
+ * Buat canvas baru yang diputar (90, 180, 270 derajat) untuk OCR dokumen miring seperti KTP/SLO.
+ */
+function rotateCanvas(src: HTMLCanvasElement, degrees: 90 | 180 | 270): HTMLCanvasElement {
+  const out = document.createElement("canvas");
+  const ctx = out.getContext("2d");
+  if (!ctx) return src;
+
+  if (degrees === 180) {
+    out.width = src.width;
+    out.height = src.height;
+    ctx.translate(out.width / 2, out.height / 2);
+    ctx.rotate(Math.PI);
+    ctx.drawImage(src, -src.width / 2, -src.height / 2);
+  } else {
+    out.width = src.height;
+    out.height = src.width;
+    ctx.translate(out.width / 2, out.height / 2);
+    ctx.rotate((degrees * Math.PI) / 180);
+    ctx.drawImage(src, -src.width / 2, -src.height / 2);
+  }
+  return out;
+}
+
+/**
+ * Tingkatkan kontras grayscale pada canvas sebelum OCR agar teks pudar terbaca lebih jelas.
+ */
+function preprocessForOcr(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    const boosted = gray < 150 ? Math.max(0, gray * 0.7) : Math.min(255, gray * 1.15);
+    d[i] = boosted;
+    d[i + 1] = boosted;
+    d[i + 2] = boosted;
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+async function createOcrWorker() {
+  const { createWorker } = await import("tesseract.js");
+  try {
+    return await createWorker("ind+eng");
+  } catch {
+    return await createWorker("eng");
+  }
+}
+
 export async function classifyPdfFile(
   file: File,
   customerName: string,
@@ -68,13 +147,11 @@ export async function classifyPdfFile(
   const total = pdf.numPages;
 
   const pageTexts: string[] = [];
-  let tesseractWorker: Awaited<
-    ReturnType<typeof import("tesseract.js")["createWorker"]>
-  > | null = null;
+  let tesseractWorker: Awaited<ReturnType<typeof createOcrWorker>> | null = null;
 
   try {
     for (let p = 1; p <= total; p++) {
-      onProgress?.(p, total, `Membaca halaman ${p}/${total}...`);
+      onProgress?.(p, total, `Membaca teks halaman ${p}/${total}...`);
       const page = await pdf.getPage(p);
       const textContent = await page.getTextContent();
       let text = textContent.items
@@ -82,22 +159,48 @@ export async function classifyPdfFile(
         .join(" ")
         .trim();
 
-      // Jika PDF hasil scan (tidak ada embedded text), jalankan OCR Tesseract.js di browser
-      if (text.length < 40) {
-        onProgress?.(p, total, `OCR halaman ${p}/${total}...`);
-        const viewport = page.getViewport({ scale: 1.6 });
+      const preCheck = classifyPageText(text, p);
+
+      // Jalankan OCR jika teks embedded kosong/minim ATAU belum terklasifikasi
+      if (text.length < 100 || preCheck.kind === "UNKNOWN") {
+        onProgress?.(p, total, `Menjalankan OCR halaman ${p}/${total}...`);
+        const viewport = page.getViewport({ scale: 1.8 });
         const canvas = document.createElement("canvas");
         canvas.width = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
         const ctx = canvas.getContext("2d");
+
         if (ctx) {
           await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+          preprocessForOcr(canvas);
+
           if (!tesseractWorker) {
-            const { createWorker } = await import("tesseract.js");
-            tesseractWorker = await createWorker("ind+eng");
+            tesseractWorker = await createOcrWorker();
           }
-          const res = await tesseractWorker.recognize(canvas);
-          text = res.data.text || text;
+
+          const res0 = await tesseractWorker.recognize(canvas);
+          let ocrText = res0.data.text || "";
+          let clf = classifyPageText(ocrText, p);
+
+          // Jika masih UNKNOWN, coba rotasi 90° & 270° (untuk KTP/SLO landscape)
+          if (clf.kind === "UNKNOWN") {
+            for (const angle of [90, 270] as const) {
+              onProgress?.(p, total, `OCR rotasi ${angle}° halaman ${p}/${total}...`);
+              const rotated = rotateCanvas(canvas, angle);
+              const resRot = await tesseractWorker.recognize(rotated);
+              const rotText = resRot.data.text || "";
+              const rotClf = classifyPageText(rotText, p);
+              if (rotClf.kind !== "UNKNOWN") {
+                ocrText = rotText;
+                clf = rotClf;
+                break;
+              }
+            }
+          }
+
+          if (ocrText.trim().length > text.length) {
+            text = `${text} ${ocrText}`.trim();
+          }
         }
       }
 

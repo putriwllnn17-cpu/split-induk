@@ -12,7 +12,10 @@ import {
   parsePageRangeStr,
   validateIdpelLocal,
 } from "@/lib/ailHelpers";
-import { renderPdfPageToDataUrl } from "@/lib/pdfEngine";
+import {
+  renderAllPdfThumbnails,
+  renderPdfPageToDataUrl,
+} from "@/lib/pdfEngine";
 
 interface MappingModalProps {
   customer: CustomerFileItem | null;
@@ -56,21 +59,17 @@ export default function MappingModal({
   useEffect(() => {
     if (!customer) return;
     let cancelled = false;
-    const total = customer.page_count || 0;
 
-    (async () => {
-      for (let p = 1; p <= total; p++) {
-        if (cancelled) break;
-        try {
-          const url = await renderPdfPageToDataUrl(customer.file, p, 0.55);
-          if (!cancelled && url) {
-            setThumbs((prev) => ({ ...prev, [p]: url }));
-          }
-        } catch {
-          // ignore
+    void renderAllPdfThumbnails(
+      customer.file,
+      0.55,
+      (page, url) => {
+        if (!cancelled) {
+          setThumbs((prev) => ({ ...prev, [page]: url }));
         }
-      }
-    })();
+      },
+      () => cancelled
+    );
 
     return () => {
       cancelled = true;
@@ -214,6 +213,7 @@ export default function MappingModal({
                   <div
                     key={page}
                     onClick={() => handleOpenZoom(page)}
+                    title={pageInfo?.reason || ""}
                     className="group cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm transition hover:border-[var(--pln-teal)] hover:shadow-md"
                   >
                     {thumbUrl ? (

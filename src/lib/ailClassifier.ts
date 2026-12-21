@@ -5,16 +5,27 @@ import {
 import { validateIdpelLocal } from "@/lib/ailHelpers";
 
 /**
+ * Normalisasi teks OCR agar lebih toleran terhadap salah baca karakter (1/I, 0/O, spasi ganda).
+ */
+function normalizeOcrText(raw: string): string {
+  return (raw || "")
+    .toUpperCase()
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
  * Klasifikasi satu halaman berdasarkan teks OCR/PDF sesuai aturan resmi PLN AIL.
  */
 export function classifyPageText(
   rawText: string,
   pageNumber: number
 ): PageClassification {
-  const text = (rawText || "").toUpperCase().replace(/\s+/g, " ").trim();
+  const text = normalizeOcrText(rawText);
   const snippet = text.slice(0, 140);
 
-  if (!text || text.length < 15) {
+  if (!text || text.length < 12) {
     return {
       page: pageNumber,
       kind: "UNKNOWN",
@@ -41,9 +52,8 @@ export function classifyPageText(
 
   // 2. SURVEY (cek sebelum PERMOHONAN karena judulnya memuat "PERMOHONAN LISTRIK")
   if (
-    text.includes("FORMULIR SURVEY") ||
-    text.includes("FORMULIR SURVEI") ||
-    (text.includes("SURVEY") &&
+    /FORMUL[I1]R\s+SURVE[IY]/.test(text) ||
+    (text.includes("SURVE") &&
       (text.includes("GARDU") ||
         text.includes("TIANG") ||
         text.includes("JTR") ||
@@ -62,9 +72,9 @@ export function classifyPageText(
 
   // 3. PDL (Perubahan Data Pelanggan / TUL A4)
   if (
-    text.includes("PERUBAHAN DATA PELANGGAN") ||
-    text.includes("A4 TUL I-11") ||
-    (text.includes("TUL A4") && !text.includes("TUL I-09") && !text.includes("TUL I-10"))
+    /PERUBAHAN\s+DATA\s+PELANGGA[NR]/.test(text) ||
+    /A4\s+TUL\s*[I1]-11/.test(text) ||
+    (text.includes("TUL A4") && !/TUL\s*[I1]-(09|10)/.test(text))
   ) {
     return {
       page: pageNumber,
@@ -77,8 +87,8 @@ export function classifyPageText(
 
   // 4. PERMOHONAN (A5 TUL I-01 / Permintaan Perubahan Daya / Pasang Baru)
   if (
-    text.includes("A5 TUL I-01") ||
-    text.includes("TUL I-01") ||
+    /A5\s+TUL\s*[I1]-[0O]1/.test(text) ||
+    /TUL\s*[I1]-[0O]1/.test(text) ||
     (text.includes("PERMINTAAN") &&
       (text.includes("PERUBAHAN DAYA") || text.includes("PASANG BARU")))
   ) {
@@ -93,9 +103,9 @@ export function classifyPageText(
 
   // 5. PK (Perintah Kerja / A4 TUL I-09) — cek sebelum BA karena PK bisa merujuk BA
   if (
-    text.includes("A4 TUL I-09") ||
-    text.includes("TUL I-09") ||
-    text.includes("PERINTAH KERJA") ||
+    /A4\s+TUL\s*[I1]-[0O]9/.test(text) ||
+    /TUL\s*[I1]-[0O]9/.test(text) ||
+    /PER[I1]NTAH\s+KERJA/.test(text) ||
     text.includes("DIPERINTAHKAN KEPADA")
   ) {
     return {
@@ -109,10 +119,9 @@ export function classifyPageText(
 
   // 6. BA (Berita Acara / A4 TUL I-10)
   if (
-    text.includes("A4 TUL I-10") ||
-    text.includes("TUL I-10") ||
-    text.includes("BERITA ACARA") ||
-    text.includes("BERTA ACARA") ||
+    /A4\s+TUL\s*[I1]-1[0O]/.test(text) ||
+    /TUL\s*[I1]-1[0O]/.test(text) ||
+    /BER[I1]?TA\s+ACARA/.test(text) ||
     /\bBA\d{5,10}\b/.test(text)
   ) {
     return {
@@ -126,11 +135,14 @@ export function classifyPageText(
 
   // 7. SPJBTL (Surat Perjanjian Jual Beli Tenaga Listrik / Closing Signature)
   if (
-    text.includes("PERJANJIAN JUAL BELI TENAGA LISTRIK") ||
+    /PERJANJ[I1]AN\s+JUAL\s+BEL[I1]\s+TENAGA\s+L[I1]STR[I1]K/.test(text) ||
     text.includes("SPJBTL") ||
-    (text.includes("PASAL") && text.includes("PIHAK PERTAMA") && text.includes("PIHAK KEDUA")) ||
+    (text.includes("PASAL") &&
+      text.includes("PIHAK PERTAMA") &&
+      text.includes("PIHAK KEDUA")) ||
     (text.includes("PIHAK KEDUA") &&
-      (text.includes("PIHAK PERTAMA") || text.includes("MANAGER UNIT LAYANAN PELANGGAN")))
+      (text.includes("PIHAK PERTAMA") ||
+        text.includes("MANAGER UNIT LAYANAN PELANGGAN")))
   ) {
     return {
       page: pageNumber,
@@ -143,8 +155,8 @@ export function classifyPageText(
 
   // 8. SIP (Surat Jawaban Persetujuan / A4 TUL I-03)
   if (
-    text.includes("A4 TUL I-03") ||
-    text.includes("TUL I-03") ||
+    /A4\s+TUL\s*[I1]-[0O]3/.test(text) ||
+    /TUL\s*[I1]-[0O]3/.test(text) ||
     text.includes("JAWABAN PERSETUJUAN") ||
     text.includes("SURAT IZIN PENYAMBUNGAN") ||
     text.includes("PERUBAHAN TARIF DAN DAYA")
@@ -160,10 +172,12 @@ export function classifyPageText(
 
   // 9. SLO (Sertifikat Laik Operasi)
   if (
-    text.includes("SERTIFIKAT LAIK OPERASI") ||
+    /SERT[I1]F[I1]KAT\s+LA[I1]K\s+[0O]PERAS[I1]/.test(text) ||
     text.includes("SERTIFIKAT K OPERASI") ||
     text.includes("LAIK OPERASI") ||
-    /\b(PPILN|KONSUIL|JPILP|SPILP|JASERINDO|JATILINDO|LEMBAGA INSPEKSI)\b/.test(text)
+    /\b(PPILN|KONSUIL|JPILP|SPILP|JASERINDO|JATILINDO|LEMBAGA INSPEKSI)\b/.test(
+      text
+    )
   ) {
     return {
       page: pageNumber,
@@ -175,7 +189,7 @@ export function classifyPageText(
   }
 
   // 10. SP (Surat Pernyataan)
-  if (text.includes("SURAT PERNYATAAN")) {
+  if (/SURAT\s+PERNYATAAN/.test(text)) {
     return {
       page: pageNumber,
       kind: "SP",
@@ -189,7 +203,10 @@ export function classifyPageText(
   if (
     text.includes("KARTU TANDA PENDUDUK") ||
     (text.includes("PROVINSI") && /\b\d{12,16}\b/.test(text)) ||
-    (text.includes("NIK") && text.includes("TEMPAT/TGL LAHIR"))
+    (text.includes("NIK") &&
+      (text.includes("TEMPAT") ||
+        text.includes("GOL. DARAH") ||
+        text.includes("KEWARGANEGARAAN")))
   ) {
     return {
       page: pageNumber,
@@ -242,23 +259,42 @@ export function classifyPageText(
 }
 
 /**
- * Ekstrak metadata IDPEL (12 digit), No. Agenda, Tarif/Daya, dan Jenis Layanan dari teks gabungan.
+ * Ekstrak metadata IDPEL (12 digit), No. Agenda, Tarif/Daya, Nama Pelanggan, dan Jenis Layanan.
  */
 export function extractMetadataFromText(fullText: string) {
-  const upper = fullText.toUpperCase();
+  const upper = normalizeOcrText(fullText);
 
-  // Cari IDPEL 12 digit (biasanya diawali 17xxxx di Lampung atau setelah label IDPEL)
+  // Cari IDPEL 12 digit (termasuk yang terpisah spasi atau tanda hubung, misal 1710 0123 4567)
   let idpel = "";
-  const labeledIdpel = upper.match(/ID\s*PEL(?:ANGGAN)?\s*[:=\-]?\s*(\d{12})/);
+  const labeledIdpel = upper.match(
+    /ID\s*PEL(?:ANGGAN)?\s*[:=\-]?\s*([\d\s\-]{12,18})/
+  );
   if (labeledIdpel) {
-    idpel = labeledIdpel[1];
-  } else {
+    const digits = labeledIdpel[1].replace(/\D/g, "");
+    if (digits.length >= 12) {
+      idpel = digits.slice(0, 12);
+    }
+  }
+  if (!idpel) {
     const any12 = upper.match(/\b(17\d{10})\b/) || upper.match(/\b(\d{12})\b/);
     if (any12) idpel = any12[1];
   }
 
-  const agendaMatch = upper.match(/(?:NO\.?\s*AGENDA|AGENDA)\s*[:=\-]?\s*([A-Z0-9\-\/]{8,24})/);
-  const tarifMatch = upper.match(/\b([RBSIP]\d[A-Z]?)\s*\/\s*(\d{3,7})\s*(?:VA)?\b/);
+  const agendaMatch = upper.match(
+    /(?:NO\.?\s*AGENDA|AGENDA)\s*[:=\-]?\s*([A-Z0-9\-\/]{8,24})/
+  );
+  const tarifMatch = upper.match(
+    /\b([RBSIP]\d[A-Z]?)\s*\/\s*(\d{3,7})\s*(?:VA)?\b/
+  );
+
+  // Ekstrak Nama Pelanggan jika tertulis eksplisit
+  let detectedName = "";
+  const nameMatch = upper.match(
+    /(?:NAMA\s+PELANGGAN|NAMA\s+PEMOHON)\s*[:=\-]\s*([A-Z][A-Z\s'.]{2,40}?)(?:\s+(?:ALAMAT|IDPEL|TARIF|NO|DAYA|NIK)|\s*$)/
+  );
+  if (nameMatch) {
+    detectedName = nameMatch[1].trim();
+  }
 
   let jenis_layanan = "";
   if (upper.includes("PASANG BARU")) jenis_layanan = "PB";
@@ -272,6 +308,7 @@ export function extractMetadataFromText(fullText: string) {
     no_agenda: agendaMatch ? agendaMatch[1] : undefined,
     tarif_daya: tarifMatch ? `${tarifMatch[1]}/${tarifMatch[2]} VA` : undefined,
     jenis_layanan: jenis_layanan || undefined,
+    detected_name: detectedName || undefined,
   };
 }
 
@@ -288,9 +325,13 @@ export function classifyAllPages(
 
   // Rantai SPJBTL: jika ada halaman UNKNOWN tepat di antara atau setelah SPJBTL yang memuat "PASAL", gabungkan ke SPJBTL
   for (let i = 0; i < pages.length; i++) {
-    if (pages[i].kind === "UNKNOWN" && pageTexts[i]?.toUpperCase().includes("PASAL")) {
+    if (
+      pages[i].kind === "UNKNOWN" &&
+      pageTexts[i]?.toUpperCase().includes("PASAL")
+    ) {
       const prevIsSpjbtl = i > 0 && pages[i - 1].kind === "SPJBTL";
-      const nextIsSpjbtl = i < pages.length - 1 && pages[i + 1].kind === "SPJBTL";
+      const nextIsSpjbtl =
+        i < pages.length - 1 && pages[i + 1].kind === "SPJBTL";
       if (prevIsSpjbtl || nextIsSpjbtl) {
         pages[i] = {
           ...pages[i],
@@ -320,14 +361,25 @@ export function classifyAllPages(
 
   const meta = extractMetadataFromText(pageTexts.join("\n"));
 
+  // Gunakan nama dari teks jika nama file generik (scan001, document, dll)
+  const isGenericFileName = /^(scan|doc|document|img|pdf|file|untitled)[\d_\-\s]*$/i.test(
+    customerName.trim()
+  );
+  const resolvedName =
+    isGenericFileName && meta.detected_name ? meta.detected_name : customerName;
+
   return {
-    customer_name: customerName,
+    customer_name: resolvedName,
     total_pages: pageTexts.length,
     page_map,
     pages,
     ambiguous_kinds,
     excluded_pages,
     has_mismatch: false,
-    ...meta,
+    idpel: meta.idpel,
+    idpel_validation: meta.idpel_validation,
+    no_agenda: meta.no_agenda,
+    tarif_daya: meta.tarif_daya,
+    jenis_layanan: meta.jenis_layanan,
   };
 }
