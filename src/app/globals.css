@@ -38,6 +38,13 @@ body {
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
+.pln-logo-img {
+  height: 44px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
 .pln-accent-bar {
   height: 4px;
   background: linear-gradient(90deg, var(--pln-red), var(--pln-orange));

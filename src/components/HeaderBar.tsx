@@ -11,7 +11,7 @@ export default function HeaderBar() {
           <img
             src="/logo_pln.png"
             alt="Logo PLN"
-            className="h-11 w-auto object-contain"
+            className="pln-logo-img h-11 w-auto object-contain"
           />
           <div>
             <h1 className="text-lg font-bold tracking-tight leading-snug">
