@@ -110,6 +110,44 @@ function rotateCanvas(src: HTMLCanvasElement, degrees: 90 | 180 | 270): HTMLCanv
 }
 
 /**
+ * Deteksi visual kartu e-KTP Indonesia (latar biru muda khas e-KTP + area pas foto merah/biru).
+ */
+function detectVisualKtpOnCanvas(canvas: HTMLCanvasElement): boolean {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  const { width, height } = canvas;
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const d = imgData.data;
+
+  let ktpBluePixels = 0;
+  let redPhotoPixels = 0;
+  let sampled = 0;
+
+  // Sampling tiap 4 piksel untuk kecepatan tinggi
+  for (let i = 0; i < d.length; i += 16) {
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+    sampled++;
+
+    // Latar biru cyan khas e-KTP
+    if (b > r + 15 && b > 140 && g > 125 && r < 210) {
+      ktpBluePixels++;
+    }
+    // Pas foto latar merah
+    if (r > g + 40 && r > b + 40 && r > 120) {
+      redPhotoPixels++;
+    }
+  }
+
+  if (sampled === 0) return false;
+  const blueRatio = ktpBluePixels / sampled;
+  const redRatio = redPhotoPixels / sampled;
+
+  return (blueRatio >= 0.18 && redRatio >= 0.015) || blueRatio >= 0.35;
+}
+
+/**
  * Tingkatkan kontras grayscale pada canvas sebelum OCR agar teks pudar terbaca lebih jelas.
  */
 function preprocessForOcr(canvas: HTMLCanvasElement): void {
@@ -172,6 +210,7 @@ export async function classifyPdfFile(
 
         if (ctx) {
           await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+          const isVisualKtp = detectVisualKtpOnCanvas(canvas);
           preprocessForOcr(canvas);
 
           if (!tesseractWorker) {
@@ -182,9 +221,9 @@ export async function classifyPdfFile(
           let ocrText = res0.data.text || "";
           let clf = classifyPageText(ocrText, p);
 
-          // Jika masih UNKNOWN, coba rotasi 90° & 270° (untuk KTP/SLO landscape)
+          // Jika masih UNKNOWN, coba rotasi 90°, 270°, 180° (untuk KTP/SLO landscape/terbalik)
           if (clf.kind === "UNKNOWN") {
-            for (const angle of [90, 270] as const) {
+            for (const angle of [90, 270, 180] as const) {
               onProgress?.(p, total, `OCR rotasi ${angle}° halaman ${p}/${total}...`);
               const rotated = rotateCanvas(canvas, angle);
               const resRot = await tesseractWorker.recognize(rotated);
@@ -196,6 +235,11 @@ export async function classifyPdfFile(
                 break;
               }
             }
+          }
+
+          // Tahap 1 fallback visual KTP: jika warna & pas foto e-KTP terdeteksi jelas meski teks buram
+          if (clf.kind === "UNKNOWN" && isVisualKtp) {
+            ocrText = `${ocrText} KARTU TANDA PENDUDUK KTP VISUAL DETECTED`.trim();
           }
 
           if (ocrText.trim().length > text.length) {

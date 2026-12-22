@@ -316,20 +316,33 @@ export function classifyPageText(
     };
   }
 
+  // 11. KTP (Prioritas Tahap 1: Deteksi KTP Asli — toleran rotasi, tepi terpotong, dan typo OCR)
+  const ktpSignals = [
+    text.includes("KARTU TANDA PENDUDUK"),
+    text.includes("PROVINSI"),
+    text.includes("SEUMUR HIDUP"),
+    text.includes("KEWARGANEGARAAN"),
+    /\bWNI\b/.test(text),
+    text.includes("GOL. DARAH") || text.includes("GOL DARAH"),
+    text.includes("STATUS PERKAWINAN"),
+    text.includes("PEKERJAAN"),
+    text.includes("TGL LAHIR") || text.includes("TEMPAT/TGL"),
+    text.includes("LAKI-LAKI") || text.includes("PEREMPUAN"),
+    text.includes("RT/RW") || text.includes("KEL/DESA"),
+    /\bN?IK\s*[:=\-]?\s*[0-9OIB]{12,16}\b/.test(text),
+  ].filter(Boolean).length;
+
   if (
     text.includes("KARTU TANDA PENDUDUK") ||
-    (text.includes("PROVINSI") && /\b\d{12,16}\b/.test(text)) ||
-    (text.includes("NIK") &&
-      (text.includes("TEMPAT") ||
-        text.includes("GOL. DARAH") ||
-        text.includes("KEWARGANEGARAAN")))
+    ktpSignals >= 3 ||
+    (text.includes("PROVINSI") && /\b\d{12,16}\b/.test(text))
   ) {
     return {
       page: pageNumber,
       kind: "KTP",
       detected_code: "Identitas KTP",
       confidence: "high",
-      reason: "Kartu Tanda Penduduk (NIK & identitas)",
+      reason: "KTP asli terdeteksi (NIK & identitas kependudukan)",
       text_snippet: snippet,
     };
   }
@@ -519,8 +532,15 @@ export function classifyAllPages(
   const extraKinds = Object.keys(page_map).filter((k) => !coreKinds.includes(k));
   const allSummaryKinds = [...coreKinds, ...extraKinds];
   const baPages = page_map["BA"] || [];
-  const ktpMissingWithBaFallback =
-    (!page_map["KTP"] || page_map["KTP"].length === 0) && baPages.length > 0;
+  const ktpPages = page_map["KTP"] || [];
+  const hasRealKtp = ktpPages.length > 0;
+  const ktpMissingWithBaFallback = !hasRealKtp && baPages.length > 0;
+
+  const ktp_status_message = hasRealKtp
+    ? "KTP DITEMUKAN – menggunakan KTP asli."
+    : baPages.length > 0
+    ? "KTP TIDAK DITEMUKAN – menggunakan BA sebagai pengganti."
+    : "KTP DAN BA TIDAK DITEMUKAN – tidak dapat dibuat.";
 
   const mapping_summary: MappingSummaryItem[] = allSummaryKinds.map((kind) => {
     const mappedPages = page_map[kind] || [];
@@ -532,7 +552,18 @@ export function classifyAllPages(
         pages: baPages,
         confidence: "Fallback",
         status: "Fallback BA",
-        note: "KTP tidak ditemukan; menggunakan BA (TUL I-10) sebagai pengganti",
+        note: "KTP TIDAK DITEMUKAN – MENGGUNAKAN BA SEBAGAI PENGGANTI (halaman BA dipakai untuk 2 mapping)",
+      };
+    }
+
+    if (kind === "KTP" && hasRealKtp) {
+      return {
+        kind: "KTP",
+        detected_code: "Identitas KTP",
+        pages: ktpPages,
+        confidence: "Tinggi",
+        status: "Berhasil",
+        note: "KTP DITEMUKAN – menggunakan KTP asli.",
       };
     }
 
@@ -543,6 +574,10 @@ export function classifyAllPages(
         pages: [],
         confidence: "-",
         status: "Tidak Ditemukan",
+        note:
+          kind === "KTP"
+            ? "KTP DAN BA TIDAK DITEMUKAN – tidak dapat dibuat."
+            : undefined,
       };
     }
 
@@ -580,6 +615,7 @@ export function classifyAllPages(
     excluded_pages,
     has_mismatch: false,
     needs_verification: pages.some((p) => p.needs_verification),
+    ktp_status_message,
     pjbtl_number: meta.pjbtl_number,
     idpel: meta.idpel,
     idpel_validation: meta.idpel_validation,

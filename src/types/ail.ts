@@ -18,6 +18,7 @@ export interface PageClassification {
   reason?: string;
   needs_verification?: boolean;
   conflict_detail?: string;
+  visual_ktp?: boolean;
   customer_mismatch?: boolean;
   is_excluded?: boolean;
   text_snippet?: string;
@@ -42,6 +43,7 @@ export interface ClassificationResult {
   excluded_pages: { page: number; reason?: string }[];
   has_mismatch: boolean;
   needs_verification?: boolean;
+  ktp_status_message?: string;
   pjbtl_number?: string;
   idpel?: string;
   idpel_validation?: IdpelValidation;

@@ -111,6 +111,7 @@ export default function MappingModal({
 
   const ambiguousKinds = customer.classification?.ambiguous_kinds || [];
   const needsVerification = customer.classification?.needs_verification;
+  const ktpStatusMessage = customer.classification?.ktp_status_message;
   const mappingSummary = customer.classification?.mapping_summary || [];
   const pjbtlNumber = customer.classification?.pjbtl_number;
   const totalPages = customer.page_count || 0;
@@ -143,6 +144,20 @@ export default function MappingModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {ktpStatusMessage && (
+            <div
+              className={`rounded-lg border px-4 py-2.5 text-xs font-medium ${
+                ktpStatusMessage.includes("KTP DITEMUKAN")
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : ktpStatusMessage.includes("BA sebagai pengganti")
+                  ? "border-sky-200 bg-sky-50 text-sky-800"
+                  : "border-red-200 bg-red-50 text-red-800"
+              }`}
+            >
+              Status KTP: {ktpStatusMessage}
+            </div>
+          )}
+
           {(ambiguousKinds.length > 0 || needsVerification) && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 space-y-1">
               {needsVerification && (

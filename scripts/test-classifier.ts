@@ -82,4 +82,40 @@ import { classifyAllPages, classifyPageText, detectTulCode, normalizeOcrText } f
   assert.equal(pkRow?.status, "Perlu Verifikasi");
 }
 
-console.log("ALL 8 SCENARIO TESTS PASSED!");
+// 9. Kasus A-D Prioritas KTP Asli vs Fallback BA (termasuk KTP terpotong tepi seperti halaman 12)
+{
+  // Kasus A: KTP asli ada (meski NIK terpotong menjadi "IK") & BA ada -> wajib pakai KTP asli!
+  const kasusA = classifyAllPages(
+    [
+      "BERITA ACARA PEMASANGAN TUL I-10",
+      "PROVINSI LAMPUNG KOTA BANDAR LAMPUNG IK : 1871040801810006 MOHD SUHENDRA LAKI-LAKI SEUMUR HIDUP WNI",
+    ],
+    "ASNAWATI"
+  );
+  assert.deepEqual(kasusA.page_map.KTP, [2]);
+  assert.deepEqual(kasusA.page_map.BA, [1]);
+  assert.equal(kasusA.ktp_status_message, "KTP DITEMUKAN – menggunakan KTP asli.");
+
+  // Kasus B: KTP tidak ada, BA ada -> fallback BA, BA tetap tersimpan
+  const kasusB = classifyAllPages(["BERITA ACARA TUL I-10"], "KASUS B");
+  assert.equal(kasusB.page_map.KTP, undefined);
+  assert.deepEqual(kasusB.page_map.BA, [1]);
+  assert.equal(kasusB.ktp_status_message, "KTP TIDAK DITEMUKAN – menggunakan BA sebagai pengganti.");
+
+  // Kasus C: KTP ada, BA tidak ada -> KTP asli, BA tidak ditemukan
+  const kasusC = classifyAllPages(
+    ["PROVINSI LAMPUNG KOTA BANDAR LAMPUNG NIK 1871040801810006 SEUMUR HIDUP WNI"],
+    "KASUS C"
+  );
+  assert.deepEqual(kasusC.page_map.KTP, [1]);
+  assert.equal(kasusC.page_map.BA, undefined);
+  assert.equal(kasusC.ktp_status_message, "KTP DITEMUKAN – menggunakan KTP asli.");
+
+  // Kasus D: KTP dan BA sama-sama tidak ada
+  const kasusD = classifyAllPages(["PERUBAHAN DATA PELANGGAN TUL I-11"], "KASUS D");
+  assert.equal(kasusD.page_map.KTP, undefined);
+  assert.equal(kasusD.page_map.BA, undefined);
+  assert.equal(kasusD.ktp_status_message, "KTP DAN BA TIDAK DITEMUKAN – tidak dapat dibuat.");
+}
+
+console.log("ALL 8 SCENARIO + KTP KASUS A-D TESTS PASSED!");
