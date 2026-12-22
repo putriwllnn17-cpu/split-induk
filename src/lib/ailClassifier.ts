@@ -28,7 +28,7 @@ interface TulMatch {
  */
 export function detectTulCode(normalizedText: string): TulMatch | null {
   const regex =
-    /\bTUL[\s.\-:]*[I1L][\s.\-\/]*([0O]?1|[0O]?3|[0O]?9|1[0O]|11)\b/g;
+    /\bTUL[\s.\-:]*[I1L|!][\s.\-\/]*([0O]?1|[0O]?3|[0O]?9|1[0O]|11)\b/g;
 
   let match: RegExpExecArray | null;
   while ((match = regex.exec(normalizedText)) !== null) {
@@ -247,9 +247,30 @@ export function classifyPageText(
     };
   }
 
+  // Cek BA terlebih dahulu jika ada ciri kuat Berita Acara (karena BA memuat "Dasar: Perintah Kerja")
+  const isStrongBa =
+    /NO\.?\s*BER[I1]?TA\s+ACARA/.test(text) ||
+    /TELAH\s+DITERBITKAN\s+BER[I1]?TA\s+ACARA/.test(text) ||
+    /\bBA\d{5,10}/.test(text) ||
+    (text.includes("PELAKSANAAN") &&
+      text.includes("DIPASANG") &&
+      text.includes("DIBONGKAR"));
+
+  if (isStrongBa || (/BER[I1]?TA\s+ACARA/.test(text.slice(0, 450)) && !text.includes("DIPERINTAHKAN KEPADA"))) {
+    return {
+      page: pageNumber,
+      kind: "BA",
+      detected_code: "Judul BA (tanpa kode TUL)",
+      confidence: "medium",
+      reason: "Berita Acara",
+      text_snippet: snippet,
+    };
+  }
+
   if (
-    /PER[I1]NTAH\s+KERJA/.test(text) ||
-    text.includes("DIPERINTAHKAN KEPADA")
+    text.includes("DIPERINTAHKAN KEPADA") ||
+    /NO\.?\s*PER[I1]NTAH\s+KERJA/.test(text) ||
+    (/PER[I1]NTAH\s+KERJA/.test(text) && text.includes("UNTUK MELAKSANAKAN"))
   ) {
     return {
       page: pageNumber,
@@ -261,7 +282,7 @@ export function classifyPageText(
     };
   }
 
-  if (/BER[I1]?TA\s+ACARA/.test(text) || /\bBA\d{5,10}\b/.test(text)) {
+  if (/BER[I1]?TA\s+ACARA/.test(text)) {
     return {
       page: pageNumber,
       kind: "BA",

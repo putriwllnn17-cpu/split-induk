@@ -118,4 +118,18 @@ import { classifyAllPages, classifyPageText, detectTulCode, normalizeOcrText } f
   assert.equal(kasusD.ktp_status_message, "KTP DAN BA TIDAK DITEMUKAN – tidak dapat dibuat.");
 }
 
+// 10. Regresi: Hal 3 BA (tanpa kode TUL terbaca, memuat "Dasar: Perintah Kerja") vs Hal 4 PK
+{
+  const res = classifyAllPages(
+    [
+      "NO BERITA ACARA: BA17100-09212026095454401 PADA HARI INI TELAH DITERBITKAN BERITA ACARA DASAR: PERMOHONAN PERINTAH KERJA SPK17100/260921/4515 PELAKSANAAN DIPASANG DIBONGKAR",
+      "NO PERINTAH KERJA: SPK17100/260921/4515 PERINTAH KERJA DIPERINTAHKAN KEPADA 1. UNTUK MELAKSANAKAN PENYAMBUNGAN BARU",
+    ],
+    "REGRESI BA VS PK"
+  );
+  assert.deepEqual(res.page_map.BA, [1]);
+  assert.deepEqual(res.page_map.PK, [2]);
+  assert.equal(res.ktp_status_message, "KTP TIDAK DITEMUKAN – menggunakan BA sebagai pengganti.");
+}
+
 console.log("ALL 8 SCENARIO + KTP KASUS A-D TESTS PASSED!");
