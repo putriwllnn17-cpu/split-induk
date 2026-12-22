@@ -2,7 +2,7 @@ import {
   IdpelValidation,
   KIND_TO_CATEGORY_MAP,
   NamingOptionsPayload,
-} from "@/types/ail";
+} from "../types/ail";
 
 export function validateIdpelLocal(raw?: string | null): IdpelValidation {
   const rawStr = (raw || "").trim();

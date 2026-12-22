@@ -12,11 +12,24 @@ export interface IdpelValidation {
 export interface PageClassification {
   page: number;
   kind: string;
-  confidence?: string;
+  detected_code?: string;
+  pjbtl_number?: string;
+  confidence?: "high" | "medium" | "low" | string;
   reason?: string;
+  needs_verification?: boolean;
+  conflict_detail?: string;
   customer_mismatch?: boolean;
   is_excluded?: boolean;
   text_snippet?: string;
+}
+
+export interface MappingSummaryItem {
+  kind: string;
+  detected_code: string;
+  pages: number[];
+  confidence: string;
+  status: "Berhasil" | "Fallback BA" | "Perlu Verifikasi" | "Tidak Ditemukan";
+  note?: string;
 }
 
 export interface ClassificationResult {
@@ -24,9 +37,12 @@ export interface ClassificationResult {
   total_pages: number;
   page_map: Record<string, number[]>;
   pages: PageClassification[];
+  mapping_summary: MappingSummaryItem[];
   ambiguous_kinds: string[];
   excluded_pages: { page: number; reason?: string }[];
   has_mismatch: boolean;
+  needs_verification?: boolean;
+  pjbtl_number?: string;
   idpel?: string;
   idpel_validation?: IdpelValidation;
   no_agenda?: string;

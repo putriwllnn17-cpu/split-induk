@@ -637,9 +637,23 @@ export default function WorkspaceTab({
                             Selesai ({item.splitBlobs?.length || 0})
                           </span>
                         ) : item.status === "classified" ? (
-                          <span className="inline-flex items-center gap-1.5 text-[var(--pln-teal)] font-medium">
-                            <span className="h-1.5 w-1.5 rounded-full bg-[var(--pln-teal)]" />
-                            Terpetakan
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-medium ${
+                              item.classification?.needs_verification
+                                ? "text-amber-700"
+                                : "text-[var(--pln-teal)]"
+                            }`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                item.classification?.needs_verification
+                                  ? "bg-amber-500"
+                                  : "bg-[var(--pln-teal)]"
+                              }`}
+                            />
+                            {item.classification?.needs_verification
+                              ? "Perlu Verifikasi"
+                              : "Terpetakan"}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-neutral-500">

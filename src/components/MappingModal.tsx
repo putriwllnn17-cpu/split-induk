@@ -110,6 +110,9 @@ export default function MappingModal({
   };
 
   const ambiguousKinds = customer.classification?.ambiguous_kinds || [];
+  const needsVerification = customer.classification?.needs_verification;
+  const mappingSummary = customer.classification?.mapping_summary || [];
+  const pjbtlNumber = customer.classification?.pjbtl_number;
   const totalPages = customer.page_count || 0;
 
   return (
@@ -140,10 +143,19 @@ export default function MappingModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {ambiguousKinds.length > 0 && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-              <strong>Peringatan Ambigu:</strong> Jenis dokumen berikut memiliki &gt;1 lembar:{" "}
-              <code>{ambiguousKinds.join(", ")}</code>. Mohon verifikasi halaman di bawah.
+          {(ambiguousKinds.length > 0 || needsVerification) && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 space-y-1">
+              {needsVerification && (
+                <div>
+                  <strong>Perlu Verifikasi:</strong> Terdapat kode TUL yang tidak sesuai dengan judul/isi halaman. Mohon periksa tabel mapping di bawah.
+                </div>
+              )}
+              {ambiguousKinds.length > 0 && (
+                <div>
+                  <strong>Peringatan Ambigu:</strong> Jenis dokumen berikut memiliki &gt;1 lembar:{" "}
+                  <code>{ambiguousKinds.join(", ")}</code>. Mohon verifikasi halaman di bawah.
+                </div>
+              )}
             </div>
           )}
 
@@ -179,6 +191,11 @@ export default function MappingModal({
               >
                 {idpelStatus.message}
               </span>
+              {pjbtlNumber && (
+                <span className="rounded bg-neutral-200 px-2 py-0.5 text-[11px] font-semibold text-neutral-800">
+                  PJBTL: {pjbtlNumber}
+                </span>
+              )}
               {customer.no_agenda && (
                 <span className="rounded bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800">
                   Agenda: {customer.no_agenda}
@@ -196,6 +213,63 @@ export default function MappingModal({
               )}
             </div>
           </div>
+
+          {/* Tabel Hasil Mapping Kode TUL & PJBTL */}
+          {mappingSummary.length > 0 && (
+            <div className="overflow-x-auto rounded-lg border border-neutral-200">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-neutral-200 bg-neutral-50 text-[11px] font-medium text-neutral-500">
+                    <th className="px-3 py-2">Nama Dokumen</th>
+                    <th className="px-3 py-2">Kode Terdeteksi</th>
+                    <th className="px-3 py-2">Halaman</th>
+                    <th className="px-3 py-2">Keyakinan</th>
+                    <th className="px-3 py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100">
+                  {mappingSummary.map((row) => (
+                    <tr key={row.kind}>
+                      <td className="px-3 py-2 font-medium text-neutral-900">
+                        {row.kind}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-[11px] text-neutral-600">
+                        {row.detected_code}
+                      </td>
+                      <td className="px-3 py-2 tabular-nums text-neutral-700">
+                        {row.pages.length > 0
+                          ? `Hal ${formatPageNumbers(row.pages)}`
+                          : "—"}
+                      </td>
+                      <td className="px-3 py-2 text-neutral-600">
+                        {row.confidence}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span
+                          className={`inline-block rounded px-2 py-0.5 text-[11px] font-medium ${
+                            row.status === "Berhasil"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : row.status === "Fallback BA"
+                              ? "bg-sky-50 text-sky-700"
+                              : row.status === "Perlu Verifikasi"
+                              ? "bg-amber-50 text-amber-800"
+                              : "bg-neutral-100 text-neutral-500"
+                          }`}
+                        >
+                          {row.status}
+                        </span>
+                        {row.note && (
+                          <div className="mt-0.5 text-[10px] text-neutral-500">
+                            {row.note}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           {/* Thumbnails Grid */}
           <div>
