@@ -222,6 +222,27 @@ export function classifyPageText(
     };
   }
 
+  // 1. SIP (CHECK SEBELUM PERMOHONAN! Karena SIP memuat "Jawaban persetujuan PASANG BARU" & "Sehubungan dengan permintaan Saudara")
+  if (
+    text.includes("JAWABAN PERSETUJUAN") ||
+    text.includes("SURAT IZIN PENYAMBUNGAN") ||
+    text.includes("PERUBAHAN TARIF DAN DAYA") ||
+    text.includes("SEHUBUNGAN DENGAN PERMINTAAN") ||
+    /\bNOREG\b/.test(text) ||
+    (text.includes("BIAYA TOKEN") &&
+      text.includes("PBJT") &&
+      text.includes("LAMPIRAN"))
+  ) {
+    return {
+      page: pageNumber,
+      kind: "SIP",
+      detected_code: "Judul SIP (tanpa kode TUL)",
+      confidence: "high",
+      reason: "Surat Jawaban Persetujuan / Izin (SIP)",
+      text_snippet: snippet,
+    };
+  }
+
   if (
     /PERUBAHAN\s+DATA\s+PELANGGA[NR]/.test(text) ||
     text.includes("TUL A4") ||
@@ -242,9 +263,12 @@ export function classifyPageText(
 
   if (
     (text.includes("PERMINTAAN") &&
-      (text.includes("PERUBAHAN DAYA") || text.includes("PASANG BARU"))) ||
+      (text.includes("PERUBAHAN DAYA") || text.includes("PASANG BARU")) &&
+      !text.includes("JAWABAN PERSETUJUAN") &&
+      !text.includes("SEHUBUNGAN DENGAN PERMINTAAN")) ||
     text.includes("TIDAK DIPUNGUT BIAYA") ||
-    text.includes("TANDA TANGAN PEMINTA")
+    text.includes("TANDA TANGAN PEMINTA") ||
+    /\bA5\s+TUL\b/.test(text)
   ) {
     return {
       page: pageNumber,
@@ -298,23 +322,6 @@ export function classifyPageText(
       detected_code: "Judul BA (tanpa kode TUL)",
       confidence: "medium",
       reason: "Berita Acara",
-      text_snippet: snippet,
-    };
-  }
-
-  if (
-    text.includes("JAWABAN PERSETUJUAN") ||
-    text.includes("SURAT IZIN PENYAMBUNGAN") ||
-    text.includes("PERUBAHAN TARIF DAN DAYA") ||
-    text.includes("SEHUBUNGAN DENGAN PERMINTAAN") ||
-    /\bNOREG\b/.test(text)
-  ) {
-    return {
-      page: pageNumber,
-      kind: "SIP",
-      detected_code: "Judul SIP (tanpa kode TUL)",
-      confidence: "medium",
-      reason: "Surat Jawaban Persetujuan / Izin",
       text_snippet: snippet,
     };
   }

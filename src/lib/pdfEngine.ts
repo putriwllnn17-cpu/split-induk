@@ -121,10 +121,12 @@ function detectVisualKtpOnCanvas(canvas: HTMLCanvasElement): boolean {
     const b = d[i + 2];
     sampled++;
 
-    if (b > r + 15 && b > 140 && g > 125 && r < 210) {
+    // Latar biru cyan khas e-KTP (toleran scan pudar)
+    if (b > r + 10 && b > 130 && g > 115 && r < 225) {
       ktpBluePixels++;
     }
-    if (r > g + 40 && r > b + 40 && r > 120) {
+    // Pas foto latar merah atau biru
+    if (r > g + 35 && r > b + 35 && r > 110) {
       redPhotoPixels++;
     }
   }
@@ -133,7 +135,7 @@ function detectVisualKtpOnCanvas(canvas: HTMLCanvasElement): boolean {
   const blueRatio = ktpBluePixels / sampled;
   const redRatio = redPhotoPixels / sampled;
 
-  return (blueRatio >= 0.18 && redRatio >= 0.015) || blueRatio >= 0.35;
+  return (blueRatio >= 0.14 && redRatio >= 0.01) || blueRatio >= 0.30;
 }
 
 async function createFastOcrWorker() {

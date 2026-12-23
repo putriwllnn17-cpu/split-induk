@@ -132,4 +132,17 @@ import { classifyAllPages, classifyPageText, detectTulCode, normalizeOcrText } f
   assert.equal(res.ktp_status_message, "KTP TIDAK DITEMUKAN – menggunakan BA sebagai pengganti.");
 }
 
+// 11. Regresi: Hal 10 SIP (tanpa kode TUL terbaca, memuat "Jawaban persetujuan PASANG BARU" & "Sehubungan dengan permintaan") vs Hal 2 PERMOHONAN
+{
+  const res = classifyAllPages(
+    [
+      "PERMINTAAN PASANG BARU UNTUK MEMPEROLEH FORMULIR INI TIDAK DIPUNGUT BIAYA TANDA TANGAN PEMINTA",
+      "NOMOR 17100/260828/3862 LAMPIRAN 1 (SATU) BERKAS PERIHAL JAWABAN PERSETUJUAN PASANG BARU SEHUBUNGAN DENGAN PERMINTAAN SAUDARA NOREG 1710012088736",
+    ],
+    "REGRESI SIP VS PERMOHONAN"
+  );
+  assert.deepEqual(res.page_map.PERMOHONAN, [1]);
+  assert.deepEqual(res.page_map.SIP, [2]);
+}
+
 console.log("ALL 8 SCENARIO + KTP KASUS A-D TESTS PASSED!");
