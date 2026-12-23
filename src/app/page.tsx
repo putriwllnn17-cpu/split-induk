@@ -159,7 +159,18 @@ export default function HomePage() {
       setProgressStatus(`OCR (${i + 1}/${updated.length}): ${c.customer_name}`);
       setProgressLogs((prev) => [...prev, `Memproses ${c.filename}...`]);
       try {
-        const result = await classifyPdfFile(c.file, c.customer_name);
+        const result = await classifyPdfFile(
+          c.file,
+          c.customer_name,
+          (page, total, msg) => {
+            setProgressStatus(
+              `OCR (${i + 1}/${updated.length}): ${c.customer_name} — ${msg}`
+            );
+            setProgressPercent(
+              Math.round(((i + page / total) / updated.length) * 100)
+            );
+          }
+        );
         updated[i] = {
           ...c,
           customer_name: result.customer_name || c.customer_name,
@@ -216,7 +227,18 @@ export default function HomePage() {
 
         if (!pageMap) {
           setProgressLogs((prev) => [...prev, `OCR ${c.filename}...`]);
-          clf = await classifyPdfFile(c.file, c.customer_name);
+          clf = await classifyPdfFile(
+            c.file,
+            c.customer_name,
+            (page, total, msg) => {
+              setProgressStatus(
+                `Split (${i + 1}/${updated.length}): ${c.customer_name} — ${msg}`
+              );
+              setProgressPercent(
+                Math.round(((i + page / total) / updated.length) * 100)
+              );
+            }
+          );
           pageMap = clf.page_map;
           idpel = idpel || clf.idpel || "";
         }

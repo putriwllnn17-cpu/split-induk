@@ -317,12 +317,23 @@ export default function MappingModal({
                         Memuat...
                       </div>
                     )}
-                    <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                    <div className="mt-1.5 flex items-center justify-between gap-1 text-[11px]">
                       <span className="font-bold text-slate-700">Hal {page}</span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-[var(--pln-teal-dark)]">
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-semibold ${
+                          pageInfo?.kind === "UNKNOWN"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-slate-100 text-[var(--pln-teal-dark)]"
+                        }`}
+                      >
                         {pageInfo?.kind || "?"}
                       </span>
                     </div>
+                    {pageInfo?.detected_code && pageInfo.detected_code !== "-" && (
+                      <div className="mt-0.5 truncate text-[9px] text-neutral-500">
+                        {pageInfo.detected_code}
+                      </div>
+                    )}
                   </div>
                 );
               })}

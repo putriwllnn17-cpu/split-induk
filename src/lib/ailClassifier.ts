@@ -201,12 +201,15 @@ export function classifyPageText(
   // Prioritas 3 & 4: Judul dan isi formulir tanpa kode TUL terbaca
   if (
     /FORMUL[I1]R\s+SURVE[IY]/.test(text) ||
+    text.includes("GAMBAR SITUASI") ||
+    text.includes("BEBAN JURUSAN") ||
+    text.includes("TEGANGAN UJUNG TIANG") ||
+    text.includes("DATA GARDU") ||
     (text.includes("SURVE") &&
       (text.includes("GARDU") ||
         text.includes("TIANG") ||
         text.includes("JTR") ||
         text.includes("JTM") ||
-        text.includes("BEBAN JURUSAN") ||
         text.includes("SAMBUNGAN LANGSUNG")))
   ) {
     return {
@@ -221,7 +224,11 @@ export function classifyPageText(
 
   if (
     /PERUBAHAN\s+DATA\s+PELANGGA[NR]/.test(text) ||
-    text.includes("TUL A4")
+    text.includes("TUL A4") ||
+    text.includes("NO. PDL") ||
+    text.includes("TGL. PDL") ||
+    /JEN[I1]S\s+MUTAS[I1]\s*\/\s*KOREKS[I1]/.test(text) ||
+    text.includes("KODE MUTASI")
   ) {
     return {
       page: pageNumber,
@@ -234,8 +241,10 @@ export function classifyPageText(
   }
 
   if (
-    text.includes("PERMINTAAN") &&
-    (text.includes("PERUBAHAN DAYA") || text.includes("PASANG BARU"))
+    (text.includes("PERMINTAAN") &&
+      (text.includes("PERUBAHAN DAYA") || text.includes("PASANG BARU"))) ||
+    text.includes("TIDAK DIPUNGUT BIAYA") ||
+    text.includes("TANDA TANGAN PEMINTA")
   ) {
     return {
       page: pageNumber,
@@ -251,12 +260,12 @@ export function classifyPageText(
   const isStrongBa =
     /NO\.?\s*BER[I1]?TA\s+ACARA/.test(text) ||
     /TELAH\s+DITERBITKAN\s+BER[I1]?TA\s+ACARA/.test(text) ||
+    /ER[I1]TA\s+ACARA/.test(text) ||
     /\bBA\d{5,10}/.test(text) ||
-    (text.includes("PELAKSANAAN") &&
-      text.includes("DIPASANG") &&
-      text.includes("DIBONGKAR"));
+    (text.includes("DIPASANG") && text.includes("DIBONGKAR")) ||
+    (text.includes("ALAT PEMBATAS") && text.includes("METER KWH"));
 
-  if (isStrongBa || (/BER[I1]?TA\s+ACARA/.test(text.slice(0, 450)) && !text.includes("DIPERINTAHKAN KEPADA"))) {
+  if (isStrongBa && !text.includes("DIPERINTAHKAN KEPADA")) {
     return {
       page: pageNumber,
       kind: "BA",
@@ -296,7 +305,9 @@ export function classifyPageText(
   if (
     text.includes("JAWABAN PERSETUJUAN") ||
     text.includes("SURAT IZIN PENYAMBUNGAN") ||
-    text.includes("PERUBAHAN TARIF DAN DAYA")
+    text.includes("PERUBAHAN TARIF DAN DAYA") ||
+    text.includes("SEHUBUNGAN DENGAN PERMINTAAN") ||
+    /\bNOREG\b/.test(text)
   ) {
     return {
       page: pageNumber,
@@ -312,7 +323,9 @@ export function classifyPageText(
     /SERT[I1]F[I1]KAT\s+LA[I1]K\s+[0O]PERAS[I1]/.test(text) ||
     text.includes("SERTIFIKAT K OPERASI") ||
     text.includes("LAIK OPERASI") ||
-    /\b(PPILN|KONSUIL|JPILP|SPILP|JASERINDO|JATILINDO|LEMBAGA INSPEKSI)\b/.test(
+    text.includes("KEMENTERIAN ESDM") ||
+    text.includes("NOMOR REGISTRASI") ||
+    /\b(PPILN|KONSUIL|JPILP|SPILP|JASERINDO|JATILINDO|LEMBAGA INSPEKSI|NIDI)\b/.test(
       text
     )
   ) {
@@ -347,15 +360,16 @@ export function classifyPageText(
     text.includes("GOL. DARAH") || text.includes("GOL DARAH"),
     text.includes("STATUS PERKAWINAN"),
     text.includes("PEKERJAAN"),
-    text.includes("TGL LAHIR") || text.includes("TEMPAT/TGL"),
+    text.includes("TGL LAHIR") || text.includes("TEMPAT/TGL") || text.includes("LAHIR"),
     text.includes("LAKI-LAKI") || text.includes("PEREMPUAN"),
-    text.includes("RT/RW") || text.includes("KEL/DESA"),
-    /\bN?IK\s*[:=\-]?\s*[0-9OIB]{12,16}\b/.test(text),
+    text.includes("RT/RW") || text.includes("KEL/DESA") || text.includes("KECAMATAN"),
+    text.includes("AGAMA") || text.includes("ISLAM") || text.includes("KAWIN"),
+    /\bN?IK\s*[:=\-]?\s*[0-9OIBL]{12,16}\b/.test(text),
   ].filter(Boolean).length;
 
   if (
     text.includes("KARTU TANDA PENDUDUK") ||
-    ktpSignals >= 3 ||
+    ktpSignals >= 2 ||
     (text.includes("PROVINSI") && /\b\d{12,16}\b/.test(text))
   ) {
     return {

@@ -169,7 +169,7 @@ export async function classifyPdfFile(
     if (embeddedText.length >= 100 && preCheck.kind !== "UNKNOWN") {
       pageTexts[p - 1] = embeddedText;
     } else {
-      const viewport = page.getViewport({ scale: 1.25 });
+      const viewport = page.getViewport({ scale: 1.7 });
       const canvas = document.createElement("canvas");
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
@@ -213,10 +213,14 @@ export async function classifyPdfFile(
         let ocrText = res0.data.text || "";
         let clf = classifyPageText(ocrText, job.pageNum);
 
-        // Hanya coba rotasi 90°/270° jika teks 0° sangat sedikit (<120 huruf, indikasi halaman miring)
-        const alphaCount = ocrText.replace(/[^A-Za-z0-9]/g, "").length;
-        if (clf.kind === "UNKNOWN" && alphaCount < 120) {
+        // Jika masih UNKNOWN atau keyakinan OCR 0° rendah (indikasi halaman miring seperti KTP/SLO), coba rotasi 90° & 270°
+        if (clf.kind === "UNKNOWN" || res0.data.confidence < 55) {
           for (const angle of [90, 270] as const) {
+            onProgress?.(
+              Math.min(total, completed + 1),
+              total,
+              `OCR rotasi ${angle}° halaman ${job.pageNum}/${total}...`
+            );
             const rotated = rotateCanvas(job.canvas, angle);
             const resRot = await worker.recognize(rotated);
             const rotText = resRot.data.text || "";
