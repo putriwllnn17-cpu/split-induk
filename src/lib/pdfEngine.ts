@@ -58,11 +58,11 @@ export async function renderPdfPageToDataUrl(
 }
 
 /**
- * Render seluruh thumbnail halaman dalam satu sesi PDFDocument (jauh lebih cepat).
+ * Render seluruh thumbnail halaman dalam satu sesi PDFDocument.
  */
 export async function renderAllPdfThumbnails(
   file: File,
-  scale = 0.55,
+  scale = 0.5,
   onPageRendered?: (page: number, dataUrl: string) => void,
   isCancelled?: () => boolean
 ): Promise<void> {
@@ -80,37 +80,29 @@ export async function renderAllPdfThumbnails(
     const ctx = canvas.getContext("2d");
     if (ctx) {
       await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-      onPageRendered?.(p, canvas.toDataURL("image/png"));
+      onPageRendered?.(p, canvas.toDataURL("image/jpeg", 0.75));
     }
   }
 }
 
 /**
- * Buat canvas baru yang diputar (90, 180, 270 derajat) untuk OCR dokumen miring seperti KTP/SLO.
+ * Putar canvas (90 / 270 derajat) untuk OCR dokumen landscape/miring seperti KTP/SLO.
  */
-function rotateCanvas(src: HTMLCanvasElement, degrees: 90 | 180 | 270): HTMLCanvasElement {
+function rotateCanvas(src: HTMLCanvasElement, degrees: 90 | 270): HTMLCanvasElement {
   const out = document.createElement("canvas");
   const ctx = out.getContext("2d");
   if (!ctx) return src;
 
-  if (degrees === 180) {
-    out.width = src.width;
-    out.height = src.height;
-    ctx.translate(out.width / 2, out.height / 2);
-    ctx.rotate(Math.PI);
-    ctx.drawImage(src, -src.width / 2, -src.height / 2);
-  } else {
-    out.width = src.height;
-    out.height = src.width;
-    ctx.translate(out.width / 2, out.height / 2);
-    ctx.rotate((degrees * Math.PI) / 180);
-    ctx.drawImage(src, -src.width / 2, -src.height / 2);
-  }
+  out.width = src.height;
+  out.height = src.width;
+  ctx.translate(out.width / 2, out.height / 2);
+  ctx.rotate((degrees * Math.PI) / 180);
+  ctx.drawImage(src, -src.width / 2, -src.height / 2);
   return out;
 }
 
 /**
- * Deteksi visual kartu e-KTP Indonesia (latar biru muda khas e-KTP + area pas foto merah/biru).
+ * Deteksi visual kartu e-KTP Indonesia (latar biru muda khas e-KTP + area pas foto merah).
  */
 function detectVisualKtpOnCanvas(canvas: HTMLCanvasElement): boolean {
   const ctx = canvas.getContext("2d");
@@ -123,18 +115,15 @@ function detectVisualKtpOnCanvas(canvas: HTMLCanvasElement): boolean {
   let redPhotoPixels = 0;
   let sampled = 0;
 
-  // Sampling tiap 4 piksel untuk kecepatan tinggi
-  for (let i = 0; i < d.length; i += 16) {
+  for (let i = 0; i < d.length; i += 32) {
     const r = d[i];
     const g = d[i + 1];
     const b = d[i + 2];
     sampled++;
 
-    // Latar biru cyan khas e-KTP
     if (b > r + 15 && b > 140 && g > 125 && r < 210) {
       ktpBluePixels++;
     }
-    // Pas foto latar merah
     if (r > g + 40 && r > b + 40 && r > 120) {
       redPhotoPixels++;
     }
@@ -147,31 +136,10 @@ function detectVisualKtpOnCanvas(canvas: HTMLCanvasElement): boolean {
   return (blueRatio >= 0.18 && redRatio >= 0.015) || blueRatio >= 0.35;
 }
 
-/**
- * Tingkatkan kontras grayscale pada canvas sebelum OCR agar teks pudar terbaca lebih jelas.
- */
-function preprocessForOcr(canvas: HTMLCanvasElement): void {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const d = imgData.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    const boosted = gray < 150 ? Math.max(0, gray * 0.7) : Math.min(255, gray * 1.15);
-    d[i] = boosted;
-    d[i + 1] = boosted;
-    d[i + 2] = boosted;
-  }
-  ctx.putImageData(imgData, 0, 0);
-}
-
-async function createOcrWorker() {
+async function createFastOcrWorker() {
   const { createWorker } = await import("tesseract.js");
-  try {
-    return await createWorker("ind+eng");
-  } catch {
-    return await createWorker("eng");
-  }
+  // "eng" ~2x lebih cepat daripada "ind+eng" dan sudah sangat akurat untuk huruf Latin & kode TUL
+  return await createWorker("eng");
 }
 
 export async function classifyPdfFile(
@@ -184,75 +152,101 @@ export async function classifyPdfFile(
   const pdf = await pdfjs.getDocument({ data: buf }).promise;
   const total = pdf.numPages;
 
-  const pageTexts: string[] = [];
-  let tesseractWorker: Awaited<ReturnType<typeof createOcrWorker>> | null = null;
+  const pageTexts: string[] = new Array(total).fill("");
+  const ocrQueue: { pageNum: number; canvas: HTMLCanvasElement; isVisualKtp: boolean; embeddedText: string }[] = [];
 
-  try {
-    for (let p = 1; p <= total; p++) {
-      onProgress?.(p, total, `Membaca teks halaman ${p}/${total}...`);
-      const page = await pdf.getPage(p);
-      const textContent = await page.getTextContent();
-      let text = textContent.items
-        .map((item) => ("str" in item ? item.str : ""))
-        .join(" ")
-        .trim();
+  // Tahap 1: Ekstrak teks embedded semua halaman (sangat cepat) & siapkan canvas untuk halaman yang butuh OCR
+  for (let p = 1; p <= total; p++) {
+    onProgress?.(p, total, `Membaca halaman ${p}/${total}...`);
+    const page = await pdf.getPage(p);
+    const textContent = await page.getTextContent();
+    const embeddedText = textContent.items
+      .map((item) => ("str" in item ? item.str : ""))
+      .join(" ")
+      .trim();
 
-      const preCheck = classifyPageText(text, p);
+    const preCheck = classifyPageText(embeddedText, p);
+    if (embeddedText.length >= 100 && preCheck.kind !== "UNKNOWN") {
+      pageTexts[p - 1] = embeddedText;
+    } else {
+      const viewport = page.getViewport({ scale: 1.25 });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+        const isVisualKtp = detectVisualKtpOnCanvas(canvas);
+        ocrQueue.push({ pageNum: p, canvas, isVisualKtp, embeddedText });
+      } else {
+        pageTexts[p - 1] = embeddedText;
+      }
+    }
+  }
 
-      // Jalankan OCR jika teks embedded kosong/minim ATAU belum terklasifikasi
-      if (text.length < 100 || preCheck.kind === "UNKNOWN") {
-        onProgress?.(p, total, `Menjalankan OCR halaman ${p}/${total}...`);
-        const viewport = page.getViewport({ scale: 1.8 });
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.floor(viewport.width);
-        canvas.height = Math.floor(viewport.height);
-        const ctx = canvas.getContext("2d");
+  // Tahap 2: Jalankan OCR secara paralel (worker pool hingga 3 worker sekaligus)
+  if (ocrQueue.length > 0) {
+    const workerCount = Math.min(
+      3,
+      ocrQueue.length,
+      typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 2 : 2
+    );
+    const workers = await Promise.all(
+      Array.from({ length: workerCount }, () => createFastOcrWorker())
+    );
 
-        if (ctx) {
-          await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-          const isVisualKtp = detectVisualKtpOnCanvas(canvas);
-          preprocessForOcr(canvas);
+    let nextIdx = 0;
+    let completed = total - ocrQueue.length;
 
-          if (!tesseractWorker) {
-            tesseractWorker = await createOcrWorker();
-          }
+    const runWorker = async (
+      worker: Awaited<ReturnType<typeof createFastOcrWorker>>
+    ) => {
+      while (nextIdx < ocrQueue.length) {
+        const job = ocrQueue[nextIdx++];
+        onProgress?.(
+          Math.min(total, completed + 1),
+          total,
+          `OCR paralel halaman ${job.pageNum}/${total}...`
+        );
 
-          const res0 = await tesseractWorker.recognize(canvas);
-          let ocrText = res0.data.text || "";
-          let clf = classifyPageText(ocrText, p);
+        const res0 = await worker.recognize(job.canvas);
+        let ocrText = res0.data.text || "";
+        let clf = classifyPageText(ocrText, job.pageNum);
 
-          // Jika masih UNKNOWN, coba rotasi 90°, 270°, 180° (untuk KTP/SLO landscape/terbalik)
-          if (clf.kind === "UNKNOWN") {
-            for (const angle of [90, 270, 180] as const) {
-              onProgress?.(p, total, `OCR rotasi ${angle}° halaman ${p}/${total}...`);
-              const rotated = rotateCanvas(canvas, angle);
-              const resRot = await tesseractWorker.recognize(rotated);
-              const rotText = resRot.data.text || "";
-              const rotClf = classifyPageText(rotText, p);
-              if (rotClf.kind !== "UNKNOWN") {
-                ocrText = rotText;
-                clf = rotClf;
-                break;
-              }
+        // Hanya coba rotasi 90°/270° jika teks 0° sangat sedikit (<120 huruf, indikasi halaman miring)
+        const alphaCount = ocrText.replace(/[^A-Za-z0-9]/g, "").length;
+        if (clf.kind === "UNKNOWN" && alphaCount < 120) {
+          for (const angle of [90, 270] as const) {
+            const rotated = rotateCanvas(job.canvas, angle);
+            const resRot = await worker.recognize(rotated);
+            const rotText = resRot.data.text || "";
+            const rotClf = classifyPageText(rotText, job.pageNum);
+            if (rotClf.kind !== "UNKNOWN") {
+              ocrText = rotText;
+              clf = rotClf;
+              break;
             }
           }
-
-          // Tahap 1 fallback visual KTP: jika warna & pas foto e-KTP terdeteksi jelas meski teks buram
-          if (clf.kind === "UNKNOWN" && isVisualKtp) {
-            ocrText = `${ocrText} KARTU TANDA PENDUDUK KTP VISUAL DETECTED`.trim();
-          }
-
-          if (ocrText.trim().length > text.length) {
-            text = `${text} ${ocrText}`.trim();
-          }
         }
-      }
 
-      pageTexts.push(text);
-    }
-  } finally {
-    if (tesseractWorker) {
-      await tesseractWorker.terminate();
+        if (clf.kind === "UNKNOWN" && job.isVisualKtp) {
+          ocrText = `${ocrText} KARTU TANDA PENDUDUK KTP VISUAL DETECTED`.trim();
+        }
+
+        pageTexts[job.pageNum - 1] = `${job.embeddedText} ${ocrText}`.trim();
+        completed++;
+        onProgress?.(
+          completed,
+          total,
+          `Selesai OCR halaman ${job.pageNum}/${total}`
+        );
+      }
+    };
+
+    try {
+      await Promise.all(workers.map((w) => runWorker(w)));
+    } finally {
+      await Promise.all(workers.map((w) => w.terminate()));
     }
   }
 
@@ -294,7 +288,6 @@ export async function splitCustomerPdf(
           fallbackFrom: "BA",
         };
       }
-      // SP wajib di-skip jika tidak ada lembar fisik (SP != BA)
     }
   }
 
@@ -362,7 +355,8 @@ export async function downloadCustomerOrBatchZip(
     throw new Error("Belum ada hasil split untuk diunduh.");
   }
 
-  const content = await zip.generateAsync({ type: "blob" });
+  // Gunakan STORE (tanpa kompresi ulang) agar pembuatan ZIP instan untuk PDF
+  const content = await zip.generateAsync({ type: "blob", compression: "STORE" });
   triggerBlobDownload(content, zipName);
 }
 
